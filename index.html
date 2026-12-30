@@ -1,289 +1,94 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETH live price</title>
+<!doctype html><html><head><meta charset="utf-8"><title>Balance sheet to Schedule ESU</title>
+<meta name="claude:search" content="Reads a balance sheet and profit and loss account and lists item-wise entries for ASUSE 2026 Schedule ESU. You can correct item numbers and amounts, check gross value added against book profit, and copy the result to Excel. Looks like a plain ruled ledger.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-  :root {
-    --bg: #f5f6fb; --panel: #ffffff; --ink: #151a33; --muted: #6b7194;
-    --line: #dfe2f0; --up: #0f9d6b; --down: #d6455d; --accent: #4b5fd6;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0d1020; --panel: #151934; --ink: #e8eaf8; --muted: #8a90b8;
-      --line: #262b50; --up: #3ddc97; --down: #ff6b7f; --accent: #8c9eff;
-      color-scheme: dark;
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: 24px 16px 48px;
-  }
-  main { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  h1 { font-size: 1.05rem; font-weight: 600; margin: 0; }
-  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .9rem; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-  .dot.live { background: var(--up); }
-  .dot.wait { background: #e0a526; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-  .price {
-    font-size: clamp(2.8rem, 10vw, 5.5rem); font-weight: 700; letter-spacing: -.02em;
-    font-variant-numeric: tabular-nums; line-height: 1.05; margin: 0; transition: color .25s;
-  }
-  .price.up { color: var(--up); }
-  .price.down { color: var(--down); }
-  .pair { color: var(--muted); margin: 0 0 4px; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; margin-top: 20px; }
-  .stats dt { color: var(--muted); font-size: .85rem; }
-  .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-  canvas { width: 100%; height: 220px; display: block; }
-  .cols { display: grid; grid-template-columns: 1fr; gap: 16px; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .92rem; }
-  th { text-align: left; color: var(--muted); font-weight: 500; padding: 0 0 8px; }
-  td { padding: 4px 0; }
-  td:nth-child(2), th:nth-child(2), td:nth-child(3), th:nth-child(3) { text-align: right; }
-  .buy { color: var(--up); } .sell { color: var(--down); }
-  .dim { color: var(--muted); }
-  .lvl-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  .lvl-head h2 { font-size: 1rem; margin: 0; }
-  .lvl-head .ctl { display: flex; align-items: center; gap: 16px; font-size: .9rem; color: var(--muted); }
-  select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; }
-  .ladder { list-style: none; margin: 0 0 12px; padding: 0; font-variant-numeric: tabular-nums; }
-  .ladder li { display: grid; grid-template-columns: 2.5rem 1fr 5rem 6rem; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
-  .ladder li:first-child { border-top: 0; }
-  .ladder .res .tag, .ladder .res .p { color: var(--down); font-weight: 600; }
-  .ladder .sup .tag, .ladder .sup .p { color: var(--up); font-weight: 600; }
-  .ladder .now { background: var(--bg); border-radius: 8px; padding: 6px 8px; font-weight: 600; }
-  .ladder .r { text-align: right; }
-  .note { color: var(--muted); font-size: .85rem; margin: 0; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-</style>
-</head>
-<body>
-<main>
-  <header>
-    <h1>Ethereum live trades</h1>
-    <div class="status" role="status" aria-live="polite"><span class="dot wait" id="dot"></span><span id="statusText">Connecting…</span></div>
-  </header>
-
-  <section class="panel">
-    <p class="pair" id="pair">ETH / USDT</p>
-    <p class="price" id="price" aria-live="off">–</p>
-    <dl class="stats">
-      <div><dt>24h change</dt><dd id="chg">–</dd></div>
-      <div><dt>24h high</dt><dd id="hi">–</dd></div>
-      <div><dt>24h low</dt><dd id="lo">–</dd></div>
-      <div><dt>24h volume (ETH)</dt><dd id="vol">–</dd></div>
-    </dl>
-  </section>
-
-  <section class="panel"><canvas id="chart" aria-label="Price of the last trades"></canvas></section>
-
-  <section class="panel">
-    <table>
-      <thead><tr><th>Time</th><th>Price</th><th>Size (ETH)</th></tr></thead>
-      <tbody id="tape"></tbody>
-    </table>
-  </section>
-
-  <section class="panel">
-    <div class="lvl-head">
-      <h2>Support and resistance</h2>
-      <div class="ctl">
-        <label>Candles <select id="tf"><option value="15m">15 min</option><option value="1h" selected>1 hour</option><option value="4h">4 hour</option><option value="1d">1 day</option></select></label>
-        <label><input type="checkbox" id="lvOn" checked> Fit chart to levels</label>
-      </div>
-    </div>
-    <ul class="ladder" id="ladder"><li class="dim">Loading levels…</li></ul>
-    <p class="note">Levels are swing highs and lows from the last 300 candles, merged when within 0.4% of each other. A level with more touches is stronger. For information only, not financial advice.</p>
-  </section>
-
-  <p class="note" id="source">Source: Binance public trade stream.</p>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#14251f;--line:#a9bfb4;--acc:#1d6b50;--bad:#a8321f;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101a16;--card:#172420;--ink:#e3ede8;--line:#3d554a;--acc:#6fc7a4;--bad:#ff9a85;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101a16;--card:#172420;--ink:#e3ede8;--line:#3d554a;--acc:#6fc7a4;--bad:#ff9a85;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;padding:16px}main{max-width:900px;margin:auto}
+h1{font:700 26px Georgia,serif;border-bottom:4px double var(--acc);padding-bottom:6px}h2{font:700 17px Georgia,serif;color:var(--acc);margin:22px 0 6px}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:6px;max-width:100%}
+button{cursor:pointer}button.go{background:var(--acc);color:var(--bg);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1px solid var(--line);padding:4px 6px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bad{color:var(--bad)}textarea{width:100%;height:120px}
+</style></head><body><main>
+<h1>Balance sheet to Schedule ESU</h1>
+<p>ASUSE 2026. Choose one establishment’s PDF or photos. Files are read inside this browser and are not uploaded.</p>
+<div class="row"><input type="file" id="f" accept="application/pdf,image/*" multiple></div>
+<div class="row"><label>Accounting year <select id="yr"><option>2024-25</option><option>2025-26</option></select></label>
+<label>Activity <select id="act"><option>Food and accommodation</option><option>Trading</option><option>Manufacturing</option><option>Education</option><option>Other services</option></select></label>
+<button class="go" id="go">Read balance sheet</button><button id="add">Add entry by hand</button></div>
+<div id="msg" role="status"></div>
+<h2>Entries from the accounts</h2><div class="scroll"><table><thead><tr><th>Ledger head</th><th class="n">Amount (Rs.)</th><th>Item no.</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<h2>Schedule ESU, item-wise</h2><div class="scroll"><table><thead><tr><th>Block</th><th>Item</th><th>Description</th><th class="n">Value (Rs.)</th></tr></thead><tbody id="out"></tbody></table></div>
+<h2>Checks</h2><div id="chk"></div>
+<div class="row"><button id="copy">Copy for Excel</button></div><textarea id="tsv" hidden></textarea>
 </main>
-
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script>
-(() => {
-  const $ = id => document.getElementById(id);
-  const MAX_POINTS = 300, MAX_ROWS = 14;
-  const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-
-  const feeds = [
-    { name: "Binance", pair: "ETH / USDT", url: "wss://stream.binance.com:9443/ws/ethusdt@trade",
-      parse(m) { return m.e === "trade" ? { price: +m.p, qty: +m.q, time: m.T, buy: !m.m } : null; } },
-    { name: "Coinbase", pair: "ETH / USD", url: "wss://ws-feed.exchange.coinbase.com",
-      sub: { type: "subscribe", product_ids: ["ETH-USD"], channels: ["matches"] },
-      parse(m) { return m.type === "match" || m.type === "last_match"
-        ? { price: +m.price, qty: +m.size, time: Date.parse(m.time), buy: m.side === "sell" } : null; } }
-  ];
-
-  let feedIdx = 0, ws, failures = 0, last = null, levels = [];
-  const points = [];
-  const rows = [];
-
-  function setStatus(state, text) {
-    $("dot").className = "dot " + state;
-    $("statusText").textContent = text;
-  }
-
-  function connect() {
-    const feed = feeds[feedIdx];
-    $("pair").textContent = feed.pair;
-    $("source").textContent = `Source: ${feed.name} public trade stream.`;
-    setStatus("wait", `Connecting to ${feed.name}…`);
-    ws = new WebSocket(feed.url);
-    let opened = false;
-    ws.onopen = () => {
-      opened = true; failures = 0;
-      if (feed.sub) ws.send(JSON.stringify(feed.sub));
-      setStatus("live", `Live · ${feed.name}`);
-    };
-    ws.onmessage = ev => {
-      try { const t = feed.parse(JSON.parse(ev.data)); if (t) onTrade(t); } catch (e) { /* ignore bad frame */ }
-    };
-    ws.onclose = () => {
-      failures = opened ? 0 : failures + 1;
-      if (failures >= 3) { feedIdx = (feedIdx + 1) % feeds.length; failures = 0; }
-      setStatus("wait", "Reconnecting…");
-      setTimeout(connect, Math.min(1000 * 2 ** failures, 8000));
-    };
-    ws.onerror = () => ws.close();
-  }
-
-  function onTrade(t) {
-    const el = $("price");
-    el.textContent = fmt(t.price);
-    if (last !== null && t.price !== last) el.className = "price " + (t.price > last ? "up" : "down");
-    last = t.price;
-    points.push(t.price);
-    if (points.length > MAX_POINTS) points.shift();
-    rows.unshift(t);
-    if (rows.length > MAX_ROWS) rows.pop();
-    schedule();
-  }
-
-  let queued = false;
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; drawTape(); drawLadder(); drawChart(); });
-  }
-
-  function drawTape() {
-    $("tape").innerHTML = rows.map(r =>
-      `<tr><td>${new Date(r.time).toLocaleTimeString()}</td>` +
-      `<td class="${r.buy ? "buy" : "sell"}">${fmt(r.price)}</td><td>${fmt(r.qty, 4)}</td></tr>`).join("");
-  }
-
-  function drawChart() {
-    const c = $("chart"), dpr = window.devicePixelRatio || 1;
-    const w = c.clientWidth, h = c.clientHeight;
-    if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
-    const g = c.getContext("2d");
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, h);
-    if (points.length < 2) return;
-    const css = getComputedStyle(document.documentElement);
-    const n = nearest();
-    const extra = $("lvOn").checked && n ? [n.res[0], n.sup[0]].filter(Boolean).map(l => l.price) : [];
-    const span = points.concat(extra);
-    const min = Math.min(...span), max = Math.max(...span), pad = (max - min || 1) * .15;
-    const lo = min - pad, hi = max + pad;
-    const x = i => (i / (MAX_POINTS - 1)) * (w - 56) + 0;
-    const y = p => h - ((p - lo) / (hi - lo)) * h;
-    const offset = MAX_POINTS - points.length;
-    g.strokeStyle = css.getPropertyValue("--line"); g.lineWidth = 1; g.fillStyle = css.getPropertyValue("--muted");
-    g.font = "12px system-ui, sans-serif";
-    for (let k = 0; k <= 3; k++) {
-      const p = lo + ((hi - lo) * k) / 3, yy = y(p);
-      g.beginPath(); g.moveTo(0, yy); g.lineTo(w - 56, yy); g.stroke();
-      g.fillText(fmt(p), w - 52, yy + 4);
-    }
-    g.setLineDash([6, 4]); g.lineWidth = 1;
-    [["R", n.res, "--down"], ["S", n.sup, "--up"]].forEach(([tag, arr, v]) => arr.forEach((l, i) => {
-      if (l.price < lo || l.price > hi) return;
-      const yy = y(l.price);
-      g.strokeStyle = g.fillStyle = css.getPropertyValue(v).trim();
-      g.beginPath(); g.moveTo(0, yy); g.lineTo(w - 56, yy); g.stroke();
-      g.fillText(`${tag}${i + 1}  ${fmt(l.price)}`, 4, yy - 4);
-    }));
-    g.setLineDash([]);
-    g.strokeStyle = css.getPropertyValue("--accent"); g.lineWidth = 2; g.lineJoin = "round";
-    g.beginPath();
-    points.forEach((p, i) => (i ? g.lineTo(x(i + offset), y(p)) : g.moveTo(x(i + offset), y(p))));
-    g.stroke();
-  }
-
-  async function loadStats() {
-    try {
-      const r = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT");
-      const d = await r.json();
-      const pct = +d.priceChangePercent;
-      $("chg").textContent = (pct >= 0 ? "+" : "") + fmt(pct) + "%";
-      $("chg").style.color = pct >= 0 ? "var(--up)" : "var(--down)";
-      $("hi").textContent = fmt(d.highPrice);
-      $("lo").textContent = fmt(d.lowPrice);
-      $("vol").textContent = fmt(d.volume, 0);
-    } catch (e) { /* stats stay as dashes if the REST call is blocked */ }
-  }
-
-  function computeLevels(candles) {
-    const K = 5, hi = candles.map(c => +c[2]), lo = candles.map(c => +c[3]), raw = [];
-    for (let i = K; i < candles.length - K; i++) {
-      if (hi[i] === Math.max(...hi.slice(i - K, i + K + 1))) raw.push(hi[i]);
-      if (lo[i] === Math.min(...lo.slice(i - K, i + K + 1))) raw.push(lo[i]);
-    }
-    raw.sort((a, b) => a - b);
-    const groups = [];
-    for (const p of raw) {
-      const g = groups[groups.length - 1];
-      if (g && p <= (g.sum / g.n) * 1.004) { g.sum += p; g.n++; }
-      else groups.push({ sum: p, n: 1 });
-    }
-    return groups.map(g => ({ price: g.sum / g.n, touches: g.n }));
-  }
-
-  function nearest() {
-    if (last === null) return null;
-    return {
-      res: levels.filter(l => l.price > last).sort((a, b) => a.price - b.price).slice(0, 3),
-      sup: levels.filter(l => l.price <= last).sort((a, b) => b.price - a.price).slice(0, 3)
-    };
-  }
-
-  function drawLadder() {
-    const n = nearest();
-    if (!n) return;
-    const row = (cls, tag, l) => `<li class="${cls}"><span class="tag">${tag}</span><span class="p">${fmt(l.price)}</span>` +
-      `<span class="dim r">${fmt((l.price / last - 1) * 100)}%</span><span class="dim r">${l.touches} touch${l.touches > 1 ? "es" : ""}</span></li>`;
-    const up = n.res.map((l, i) => row("res", "R" + (i + 1), l)).reverse();
-    const down = n.sup.map((l, i) => row("sup", "S" + (i + 1), l));
-    const now = `<li class="now"><span></span><span>${fmt(last)}</span><span class="r dim">Price</span><span></span></li>`;
-    $("ladder").innerHTML = [...up, now, ...down].join("");
-  }
-
-  async function loadLevels() {
-    try {
-      const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=ETHUSDT&interval=${$("tf").value}&limit=300`);
-      levels = computeLevels(await r.json());
-      schedule();
-    } catch (e) {
-      $("ladder").innerHTML = '<li class="dim">Could not load candles to work out levels.</li>';
-    }
-  }
-
-  $("tf").addEventListener("change", loadLevels);
-  $("lvOn").addEventListener("change", schedule);
-  loadLevels(); setInterval(loadLevels, 300000);
-
-  window.addEventListener("resize", schedule);
-  loadStats(); setInterval(loadStats, 30000);
-  connect();
-})();
-</script>
-</body>
-</html>
+const $=i=>document.getElementById(i);
+const C={3:"301:Main raw material|305:Other raw materials|306:Goods bought for resale as is (manufacturer)|307:Manufacturing services bought|318:Trading purchases|321:Petrol, diesel, LPG (transport business)|327:Other transport consumption|361:Wheat flour|362:Rice|364:Egg and poultry|365:Poultry meat|366:Other meat|372:Dairy products|377:Potato and onion|378:Other vegetables|385:Other food items, unsplit food purchases|474:Education consumables|507:Personal service consumables|50J:Other items consumed",
+4:"511:Electricity|512:Fuel and lubricant|515:Repair of building, plumbing|516:Repair of plant and machinery|517:Repair of transport equipment|518:Repair of ICT|521:Repair of tools, other assets|522:Rent on fixed assets|523:Contract and commission|525:Legal|526:Audit, accounting, advertising, printing work|527:Computer services, AMC|528:Government administrative charges|531:Training|532:Medical|534:Washing, cleaning|539b:Inward transport by road|541:Communication|542:Bank charges (not interest)|543:Insurance|544:Other expenses on goods (stationery, consumables)|546:Other services expenses",
+5:"557:Receipts from manufacturing services|559:Sale of manufactured products|578:Sale of traded goods|581:Opening stock of trading goods|582:Closing stock of trading goods|595:Travel agent receipts|599:Transport receipts|621:Sale of prepared food and drinks|628:Other food sales|631:Lodging and hall charges|679:Professional service receipts|686:Tuition and other fees|691:Rental receipts|729:Personal service receipts|73M:Other activity receipts",
+6:"736:Other receipts|751:Donations from individuals, institutions|752:Government grants",
+7:"762:Taxes on products (GST)|771:Taxes on production, licence fees",
+9:"901:Pay to working owner|902:Formal hired worker pay|903:Informal hired worker pay|912:PF, ESI for hired workers|929:Staff welfare",
+10:"1001:Land|1002:Building|1003:Plant and machinery|1004:Transport equipment|1005:Furniture and fixtures|1007:Computers, ICT|1008:Tools and other assets|1011:Capital work in progress",
+11:"1103:Loan, commercial bank|1104:Loan, co-operative bank|1112:Loan, friends and relatives|1113:Loan, others|1103i:Interest payable, bank loan",
+12:"1201:Closing raw materials|1203:Closing stores and spares|1205:Closing semi-finished|1206:Closing finished goods|1207:Closing goods for resale",
+14:"1401:Income (net profit)","-":"X:Not entered in schedule"};
+const items=[];for(const b in C)C[b].split("|").forEach(s=>{const[c,d]=s.split(":");items.push({b,c,d})});
+let rows=[],res={};
+function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
+function draw(){$("rows").replaceChildren(...rows.map((r,i)=>{const tr=el("tr"),a=el("input"),n=el("input"),s=el("select"),d=el("button","Remove");
+a.value=r.head;a.oninput=()=>r.head=a.value;n.type="number";n.value=r.amt;n.oninput=()=>{r.amt=+n.value;calc()};
+items.forEach(t=>s.add(new Option(t.c+" "+t.d,t.c)));s.value=r.code;s.onchange=()=>{r.code=s.value;calc()};d.onclick=()=>{rows.splice(i,1);draw()};
+[a,n,s,d].forEach(x=>{const td=el("td");td.append(x);tr.append(td)});return tr}));calc()}
+function calc(){const v={};rows.forEach(r=>v[r.code]=(v[r.code]||0)+(+r.amt||0));const g=c=>v[c]||0,sum=f=>items.filter(f).reduce((a,t)=>a+g(t.c),0);
+const tradeP=g("318"),inp=sum(t=>t.b==3&&!["306","318"].includes(t.c))+sum(t=>t.b==4&&t.c!="543");
+const stk=g("582")-g("581"),outp=sum(t=>(t.b==5&&!["581","582"].includes(t.c))||t.c=="736")+stk-tradeP-g("306")-g("762");
+const gva=outp-inp,emp=sum(t=>t.b==9),ns=gva-emp-g("1103i");
+res=[["7.1","765","Total input",inp],["7.1","766","Total output",outp],["7.1","769","Gross value added",gva],["9","939","Total emoluments",emp],["14","1402","Net surplus",ns]];
+const list=items.filter(t=>t.c!="X"&&v[t.c]!=null).map(t=>[t.b,t.c,t.d,v[t.c]]).concat(res);
+res=[["2.2","265","Reference period code (accounting year, audited books)",4],["2.2","267","Months in accounting period",12],...list];
+$("out").replaceChildren(...res.map(r=>{const tr=el("tr");r.forEach((x,i)=>tr.append(el("td",i==3&&r[0]!="2.2"?Math.round(x).toLocaleString("en-IN"):x,i==3?"n":"")));return tr}));
+const p=g("1401"),diff=p?(ns-p)/p*100:null,m=[];
+if(!rows.length)m.push(["Read a document or add entries to see checks."]);else{
+m.push(diff==null?["Item 1401 (net profit) is missing.",1]:[`Net surplus differs from book profit by ${diff.toFixed(2)}% (item 1403).`+(Math.abs(diff)>20?" Over 20%: probe it and write the reason in remarks. Depreciation, unsplit heads and interest are common causes.":""),Math.abs(diff)>20]);
+if(gva<0)m.push(["Gross value added is negative. Check purchases and receipts.",1]);
+if(!emp)m.push(["No salaries or wages found. Confirm with block 8 workers.",1])}
+m.push(["Still to be collected from the informant: blocks 0–2, workers (block 8), ICT use (block 13) and hired assets."]);
+$("chk").replaceChildren(...m.map(x=>el("p",x[0],x[1]?"bad":"")))}
+const R=[["X",/^add\b/],["621",/receipts.*food|fooding/],["X",/total|depreciation|drawing|capital a|opening bal|balance|debtor|creditor|advance|cash|payable|receivable|gross profit|interest income|round/],
+["1401",/net (profit|income|surplus)|excess of income/],["582",/closing stock/],["581",/opening stock/],["1103i",/(bank|loan).*(int|inter)|int(erest|t)\b.*(bank|loan)/],["542",/bank ch/],
+["1103",/(c\/c|t\/l|loan).*(sbi|bank|icici|hdfc|pnb)|(sbi|icici|hdfc|pnb).*loan/],["912",/\b(epf|esi|provident)/],["929",/staff welfare/],["903",/salar|wages/],["511",/electricity exp|power/],
+["1003",/electric.*install|plant|machinery|tanker? plant/],["1005",/furniture|fixture/],["1002",/building$|^buildings/],["1004",/tanker|vehicles?$/],["1007",/computer$/],["1008",/utensil|electric goods|equipment$/],
+["512",/fuel|diesel|cylinder|charcoal|firewood|genset/],["517",/vehicle run/],["515",/repair|maint/],["522",/\brent\b|lease/],["523",/commission/],["526",/audit|account|advert|printing/],["527",/software|computer exp|website|amc/],["541",/telephone|internet|postage|courier|commun/],["543",/insurance/],["525",/legal/],["771",/fees? (and|&) tax|rate fee|licen/],["534",/housekeep|garbage|washing/],["539b",/freight/],
+["364",/chicken|egg|poultry/],["372",/dairy exp/],["378",/veg[ei]table/],["385",/food|beverage|purchases?$/],
+["686",/(monthly|annual|admission|tuition|exam).*fee|fees from/],["578",/sales? of goods|^(by )?sales/],["752",/government (fund|grant)/],["751",/donation/],
+["544",/stationery|consumable|crockery|office exp/],["546",/travel|convey|water|misc|event|festival|expense/]];
+function parse(line){const out=[],re=/([A-Za-z][^0-9]*?(?:\(?No\.? ?\d+\)?)?)[\s:|₹]*((?:\d{1,3}(?:,\d{2,3})+|\d{3,})(?:\.\d{1,2})?)/g;let m;
+while(m=re.exec(line)){const head=m[1].replace(/^(to|by) /i,"").replace(/[\s\-.(|]+$/,"").trim(),amt=+m[2].replace(/,/g,"");
+if(head.length<3||/march|as (on|at)|year|f\.y|udin|membership|regist|date/i.test(head))continue;
+const hit=R.find(r=>r[1].test(head.toLowerCase()));out.push({head,amt,code:hit?hit[0]:"X"})}return out}
+async function lines(file,say){const out=[];let worker;const ocr=async x=>{worker=worker||await Tesseract.createWorker("eng");return(await worker.recognize(x)).data.text};
+if(file.type!="application/pdf"){out.push(await ocr(file))}else{const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+for(let i=1;i<=pdf.numPages;i++){say(`Reading ${file.name}, page ${i} of ${pdf.numPages}…`);const p=await pdf.getPage(i),items=(await p.getTextContent()).items.filter(t=>t.str.trim());
+const map={};items.forEach(t=>{const y=Math.round(t.transform[5]/4);(map[y]=map[y]||[]).push(t)});
+let text=Object.keys(map).sort((a,b)=>b-a).map(y=>map[y].sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join(" ")).join("\n");
+if(text.length<100){const vp=p.getViewport({scale:2.5}),c=el("canvas");c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;text=await ocr(c)}out.push(text)}}
+if(worker)await worker.terminate();return out}
+$("go").onclick=async()=>{const say=t=>$("msg").textContent=t,files=[...$("f").files];if(!files.length)return say("Choose a PDF or photo first.");
+$("go").disabled=true;try{const end=+$("yr").value.slice(0,4)+1;let got=[];for(const f of files)for(const text of await lines(f,say)){
+const yrs=[...text.matchAll(/31\D{0,12}(?:march|03)\D{0,3}(20\d\d)/gi)].map(m=>+m[1]);if(yrs.length&&!yrs.includes(end))continue;
+text.split("\n").forEach(l=>got.push(...parse(l)))}
+if(!got.length)return say("No figures found. Check the year, or use a straighter, clearer scan.");
+rows=got;draw();say(`${rows.length} heads read. Check every one: scans can be misread, and a total may repeat its breakup.`)}
+catch(e){say("Could not read the file ("+e.message+"). Check your internet connection and try again.")}finally{$("go").disabled=false}};
+$("add").onclick=()=>{rows.push({head:"",amt:0,code:"X"});draw()};
+$("copy").onclick=async()=>{const t="Block\tItem\tDescription\tValue\n"+res.map(r=>r.join("\t")).join("\n");try{await navigator.clipboard.writeText(t);$("msg").textContent="Copied. Paste into Excel."}catch(e){$("tsv").hidden=false;$("tsv").value=t;$("tsv").select();$("msg").textContent="Select the text below and copy it."}};
+draw();
+</script></body></html>
